@@ -108,5 +108,63 @@
     "not_a_slot": {
       "message": "{entity_id} n’est pas une entité d’un slot Archipelago suivi."
     }
+  },
+  "config_subentries": {
+    "notification": {
+      "entry_type": "Notification",
+      "initiate_flow": {
+        "user": "Ajouter une notification"
+      },
+      "step": {
+        "user": {
+          "title": "Notification Archipelago",
+          "description": "Envoie une notification à chaque objet reçu qui correspond.",
+          "data": {
+            "name": "Nom",
+            "devices": "Appareils à prévenir",
+            "slots": "Slots",
+            "classes": "Raretés"
+          },
+          "data_description": {
+            "name": "Facultatif. Sans nom, la règle porte celui de ses slots.",
+            "devices": "Appareils qui ont une entité de notification, comme un téléphone avec l’application Home Assistant.",
+            "slots": "Seuls les slots suivis peuvent prévenir : allumer d’abord leur interrupteur « Suivre ».",
+            "classes": "Seuls les objets de ces raretés sont envoyés."
+          }
+        },
+        "reconfigure": {
+          "title": "Notification Archipelago",
+          "description": "Envoie une notification à chaque objet reçu qui correspond.",
+          "data": {
+            "name": "Nom",
+            "devices": "Appareils à prévenir",
+            "slots": "Slots",
+            "classes": "Raretés"
+          },
+          "data_description": {
+            "name": "Facultatif. Sans nom, la règle porte celui de ses slots.",
+            "devices": "Appareils qui ont une entité de notification, comme un téléphone avec l’application Home Assistant.",
+            "slots": "Seuls les slots suivis peuvent prévenir : allumer d’abord leur interrupteur « Suivre ».",
+            "classes": "Seuls les objets de ces raretés sont envoyés."
+          }
+        }
+      },
+      "error": {
+        "required": "Choisir au moins une valeur."
+      },
+      "abort": {
+        "reconfigure_successful": "Réglages enregistrés."
+      }
+    }
+  },
+  "selector": {
+    "item_class": {
+      "options": {
+        "progression": "Progression",
+        "useful": "Utile",
+        "trap": "Piège",
+        "filler": "Ordinaire"
+      }
+    }
   }
 }

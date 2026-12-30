@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 import uuid
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -17,14 +19,20 @@ from homeassistant.util import dt as dt_util
 from .client import DataPackages, SlotClient
 from .const import (
     CONF_ADDRESS,
+    CONF_CLASSES,
+    CONF_DEVICES,
     CONF_PASSWORD,
     CONF_SLOT,
     CONF_SLOTS,
     DOMAIN,
     MAX_EVENTS,
     MAX_ITEMS,
+    MAX_NOTIFICATIONS,
     MAX_TIMES,
+    SUBENTRY_NOTIFICATION,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 type ArchipelagoConfigEntry = ConfigEntry[Room]
 
@@ -237,3 +245,41 @@ class Room:
             self._store.async_delay_save(self._data, 5)
         for index in new[-MAX_EVENTS:]:
             async_dispatcher_send(self.hass, self.signal_item(client.name), client.describe(index, now))
+        if new and client.name in self.followed:
+            self._notify(client.name, [client.describe(index) for index in new])
+
+    @callback
+    def _notify(self, name: str, items: list[dict[str, Any]]) -> None:
+        """Send the new items of a slot to the devices of the notification rules that want them."""
+        entities = er.async_get(self.hass)
+        for rule in self.entry.subentries.values():
+            if rule.subentry_type != SUBENTRY_NOTIFICATION or name not in rule.data.get(CONF_SLOTS, []):
+                continue
+            wanted = [item for item in items if item["class"] in rule.data.get(CONF_CLASSES, [])]
+            targets = [
+                entity.entity_id
+                for device in rule.data.get(CONF_DEVICES, [])
+                for entity in er.async_entries_for_device(entities, device)
+                if entity.domain == "notify"
+            ]
+            if not wanted or not targets:
+                continue
+            if len(wanted) > MAX_NOTIFICATIONS:  # a burst, or what arrived while Home Assistant was off
+                messages = [(f"{name} · {len(wanted)}", ", ".join(item["item"] for item in wanted)[:400])]
+            else:
+                messages = [
+                    (name, "\n".join(filter(None, [item["item"], " · ".join(filter(None, [item["from"], item["location"]]))])))
+                    for item in wanted
+                ]
+            self.entry.async_create_background_task(
+                self.hass, self._async_send(targets, messages), f"{DOMAIN} notify {name}"
+            )
+
+    async def _async_send(self, targets: list[str], messages: list[tuple[str, str]]) -> None:
+        for title, message in messages:
+            try:
+                await self.hass.services.async_call(
+                    "notify", "send_message", {"entity_id": targets, "title": title, "message": message}, blocking=True
+                )
+            except HomeAssistantError as err:
+                _LOGGER.warning("Notification to %s failed: %s", ", ".join(targets), err)

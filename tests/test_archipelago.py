@@ -165,3 +165,46 @@ async def test_statistics_forgotten(hass: HomeAssistant, server) -> None:
         await hass.config_entries.async_remove(entry.entry_id)
         await hass.async_block_till_done()
     assert set(forget.call_args.args[1]) == sensors
+
+
+async def test_notifications(hass: HomeAssistant, server) -> None:
+    """A notification rule sends the wanted items of its slots to its devices."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+
+    phone_entry = MockConfigEntry(domain="phone")
+    phone_entry.add_to_hass(hass)
+    phone = dr.async_get(hass).async_get_or_create(config_entry_id=phone_entry.entry_id, identifiers={("phone", "1")})
+    target = er.async_get(hass).async_get_or_create(
+        "notify", "phone", "1", config_entry=phone_entry, device_id=phone.id).entity_id
+    sent = async_mock_service(hass, "notify", "send_message")
+
+    entry = (await _add(hass, server))["result"]
+    items = None
+    await _wait(hass, lambda: _entity(hass, "_slot_Zorim_items") and _entity(hass, "_follow_Miyu"))
+    items = _entity(hass, "_slot_Zorim_items")
+    await _wait(hass, lambda: hass.states.get(items).state == "4")
+
+    result = await hass.config_entries.subentries.async_init((entry.entry_id, "notification"), context={"source": "user"})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"devices": [phone.id], "slots": ["Zorim"], "classes": []})
+    assert result["errors"] == {"classes": "required"}
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], {"devices": [phone.id], "slots": ["Zorim"], "classes": ["progression"]})
+    assert result["type"] is FlowResultType.CREATE_ENTRY and result["title"] == "Zorim"
+
+    await server.give(1, {"item": 1001, "location": 5003, "player": 3, "flags": 0})  # filler: not wanted
+    await server.give(1, {"item": 1004, "location": 5001, "player": 2, "flags": 1})
+    await _wait(hass, lambda: hass.states.get(items).state == "6" and sent)
+    assert len(sent) == 1
+    assert sent[0].data == {"entity_id": [target], "title": "Zorim", "message": "Master Sword\nZorim2 · Sly 1"}
+
+    # Many at once: a single notification.
+    item = {"item": "Bow", "class": "progression", "from": "Miyu", "location": "Sly 1"}
+    entry.runtime_data._notify("Zorim", [item] * 5 + [{**item, "class": "filler"}])
+    await _wait(hass, lambda: len(sent) > 1)
+    assert sent[1].data == {"entity_id": [target], "title": "Zorim · 5", "message": "Bow, Bow, Bow, Bow, Bow"}
+    entry.runtime_data._notify("Miyu", [item])  # not a slot of the rule
+    await hass.async_block_till_done()
+    assert len(sent) == 2
+    assert await hass.config_entries.async_unload(entry.entry_id)

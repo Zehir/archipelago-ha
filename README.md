@@ -104,6 +104,16 @@ const { items } = await hass.callWS({ type: "archipelago/inventory", entity_id: 
 
 It returns every item received by the slot, newest first, with the same keys as above.
 
+## Notifications
+
+No automation needed for the usual case: on the integration page, **Add notification** creates a rule with
+
+- **Devices to notify**: devices that have a notify entity, such as a phone with the Home Assistant app;
+- **Slots**: one or more followed slots;
+- **Item classes**: progression, useful, trap, filler.
+
+Each matching item is sent as a notification (item, sender and location). More than three at once, for example after Home Assistant was off, are sent as a single one. Add as many rules as you like.
+
 ## Automations
 
 Use the **Item received** event entity as a trigger. For example, a notification for each progression item:

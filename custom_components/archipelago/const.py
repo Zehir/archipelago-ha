@@ -23,3 +23,9 @@ CLASS_USEFUL = "useful"
 CLASS_TRAP = "trap"
 CLASS_FILLER = "filler"
 ITEM_CLASSES = [CLASS_PROGRESSION, CLASS_USEFUL, CLASS_TRAP, CLASS_FILLER]
+
+SUBENTRY_NOTIFICATION = "notification"  # a rule: which items of which slots are sent to which devices
+CONF_DEVICES = "devices"
+CONF_CLASSES = "classes"
+CONF_NAME = "name"
+MAX_NOTIFICATIONS = 3  # more items at once for one rule are sent as a single notification

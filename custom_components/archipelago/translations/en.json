@@ -108,5 +108,63 @@
     "not_a_slot": {
       "message": "{entity_id} is not an entity of a followed Archipelago slot."
     }
+  },
+  "config_subentries": {
+    "notification": {
+      "entry_type": "Notification",
+      "initiate_flow": {
+        "user": "Add notification"
+      },
+      "step": {
+        "user": {
+          "title": "Archipelago notification",
+          "description": "Sends a notification for each matching item received.",
+          "data": {
+            "name": "Name",
+            "devices": "Devices to notify",
+            "slots": "Slots",
+            "classes": "Item classes"
+          },
+          "data_description": {
+            "name": "Optional. Without one, the rule is named after its slots.",
+            "devices": "Devices with a notify entity, such as a phone with the Home Assistant app.",
+            "slots": "Only followed slots can notify: turn on their Follow switch first.",
+            "classes": "Only items of these classes are sent."
+          }
+        },
+        "reconfigure": {
+          "title": "Archipelago notification",
+          "description": "Sends a notification for each matching item received.",
+          "data": {
+            "name": "Name",
+            "devices": "Devices to notify",
+            "slots": "Slots",
+            "classes": "Item classes"
+          },
+          "data_description": {
+            "name": "Optional. Without one, the rule is named after its slots.",
+            "devices": "Devices with a notify entity, such as a phone with the Home Assistant app.",
+            "slots": "Only followed slots can notify: turn on their Follow switch first.",
+            "classes": "Only items of these classes are sent."
+          }
+        }
+      },
+      "error": {
+        "required": "Choose at least one."
+      },
+      "abort": {
+        "reconfigure_successful": "Settings saved."
+      }
+    }
+  },
+  "selector": {
+    "item_class": {
+      "options": {
+        "progression": "Progression",
+        "useful": "Useful",
+        "trap": "Trap",
+        "filler": "Filler"
+      }
+    }
   }
 }
