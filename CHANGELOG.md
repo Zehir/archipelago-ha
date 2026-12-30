@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-30
+
+### Added
+
+- Who is online: a Player online binary sensor per followed slot, a Players
+  online sensor for the room, and an `online` attribute on the Follow switches.
+  Read from `!status` when connecting, then from the joins and parts.
+- Message log, as in the text client: a Message event entity for the room and
+  the `archipelago/log` WebSocket command.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
@@ -47,7 +57,8 @@ First version.
   sender and location), checked locations, goal completed, and an event entity
   that fires for each item received.
 
-[Unreleased]: https://github.com/Zehir/archipelago-ha/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Zehir/archipelago-ha/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Zehir/archipelago-ha/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Zehir/archipelago-ha/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/Zehir/archipelago-ha/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Zehir/archipelago-ha/compare/v0.1.0...v0.2.0

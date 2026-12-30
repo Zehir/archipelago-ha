@@ -51,6 +51,9 @@
       },
       "connected": {
         "name": "Connection"
+      },
+      "online": {
+        "name": "Player online"
       }
     },
     "sensor": {
@@ -61,6 +64,10 @@
       "locations": {
         "name": "Checked locations",
         "unit_of_measurement": "locations"
+      },
+      "players_online": {
+        "name": "Players online",
+        "unit_of_measurement": "players"
       }
     },
     "switch": {
@@ -78,6 +85,30 @@
               "useful": "Useful",
               "trap": "Trap",
               "filler": "Filler"
+            }
+          }
+        }
+      },
+      "message": {
+        "name": "Message",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "item": "Item sent",
+              "cheat": "Item given by the server",
+              "hint": "Hint",
+              "join": "Player joined",
+              "part": "Player left",
+              "chat": "Chat",
+              "server_chat": "Server message",
+              "tutorial": "Tutorial",
+              "tags": "Tags changed",
+              "command": "Command result",
+              "goal": "Goal completed",
+              "release": "Release",
+              "collect": "Collect",
+              "countdown": "Countdown",
+              "text": "Other"
             }
           }
         }

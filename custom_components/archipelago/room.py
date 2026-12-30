@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import logging
 from typing import Any
 import uuid
@@ -18,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .client import DataPackages, SlotClient
 from .const import (
+    STATE_CONNECTED,
     CONF_ADDRESS,
     CONF_CLASSES,
     CONF_DEVICES,
@@ -27,6 +29,7 @@ from .const import (
     DOMAIN,
     MAX_EVENTS,
     MAX_ITEMS,
+    MAX_LOG,
     MAX_NOTIFICATIONS,
     MAX_TIMES,
     SUBENTRY_NOTIFICATION,
@@ -64,6 +67,9 @@ class Room:
         self._uid = ""
         self.signal_room = f"{DOMAIN}_{entry.entry_id}_room"  # slot list or followed slots changed
         self.signal_follow = f"{DOMAIN}_{entry.entry_id}_follow"  # a slot is now followed (argument: its name)
+        self.signal_online = f"{DOMAIN}_{entry.entry_id}_online"  # who is online may have changed
+        self.signal_log = f"{DOMAIN}_{entry.entry_id}_log"  # a message of the room (argument: the message)
+        self.log: deque[dict[str, Any]] = deque(maxlen=MAX_LOG)  # what the text client would show, oldest first
 
     def signal_slot(self, name: str) -> str:
         """Signal sent when the data of a slot changes."""
@@ -124,6 +130,9 @@ class Room:
             self._on_change,
             self._on_room,
             self._on_items,
+            listen=name == self.access_slot,
+            tracked=lambda: set(self.clients),
+            on_message=self._on_message,
         )
         self._tasks[name] = self.entry.async_create_background_task(
             self.hass, client.async_run(), f"{DOMAIN} {name}"
@@ -153,6 +162,13 @@ class Room:
                 devices.async_remove_device(device.id)
                 async_forget_statistics(self.hass, sensors)
         async_dispatcher_send(self.hass, self.signal_room)
+
+    def online(self, name: str) -> bool | None:
+        """Whether someone plays this slot right now; None while the server is away."""
+        client = self.clients.get(self.access_slot)
+        if not client or client.state != STATE_CONNECTED or name not in client.numbers:
+            return None
+        return client.online.get(client.numbers[name], False)
 
     def inventory(self, name: str, limit: int | None = None) -> list[dict[str, Any]]:
         """Items of a slot, newest first: all of them, or the latest `limit`."""
@@ -203,6 +219,14 @@ class Room:
     @callback
     def _on_change(self, client: SlotClient) -> None:
         async_dispatcher_send(self.hass, self.signal_slot(client.name))
+        if client.name == self.access_slot:
+            async_dispatcher_send(self.hass, self.signal_online)
+
+    @callback
+    def _on_message(self, client: SlotClient, line: dict[str, Any]) -> None:
+        line = {"time": dt_util.utcnow().isoformat(timespec="seconds"), **line}
+        self.log.append(line)
+        async_dispatcher_send(self.hass, self.signal_log, line)
 
     @callback
     def _on_room(self, client: SlotClient) -> None:
@@ -210,6 +234,7 @@ class Room:
         new_seed = client.seed != self._seed
         if new_seed:
             self._seed, self._memory = client.seed, {}
+            self.log.clear()
         if not new_seed and client.room_slots == self.slots:
             return
         self.slots = dict(client.room_slots)

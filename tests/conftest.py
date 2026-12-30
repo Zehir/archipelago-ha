@@ -19,4 +19,6 @@ async def server(unused_tcp_port):
     await web.TCPSite(runner, "127.0.0.1", unused_tcp_port).start()
     fake.address = f"127.0.0.1:{unused_tcp_port}"
     yield fake
+    for ws in list(fake.clients):  # a test may leave its room loaded
+        await ws.close()
     await runner.cleanup()

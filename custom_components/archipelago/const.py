@@ -29,3 +29,23 @@ CONF_DEVICES = "devices"
 CONF_CLASSES = "classes"
 CONF_NAME = "name"
 MAX_NOTIFICATIONS = 3  # more items at once for one rule are sent as a single notification
+MAX_LOG = 300  # messages of the room kept in memory
+# PrintJSON type -> event type of the Message entity
+MESSAGE_TYPES = {
+    "ItemSend": "item",
+    "ItemCheat": "cheat",
+    "Hint": "hint",
+    "Join": "join",
+    "Part": "part",
+    "Chat": "chat",
+    "ServerChat": "server_chat",
+    "Tutorial": "tutorial",
+    "TagsChanged": "tags",
+    "CommandResult": "command",
+    "AdminCommandResult": "command",
+    "Goal": "goal",
+    "Release": "release",
+    "Collect": "collect",
+    "Countdown": "countdown",
+}
+MESSAGE_OTHER = "text"

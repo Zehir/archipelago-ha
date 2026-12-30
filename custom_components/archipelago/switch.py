@@ -49,7 +49,11 @@ class FollowSwitch(RoomEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"slot": self._name, "game": self._room.slots.get(self._name)}
+        return {
+            "slot": self._name,
+            "game": self._room.slots.get(self._name),
+            "online": self._room.online(self._name),
+        }
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self._room.async_set_followed(self._name, True)
@@ -58,6 +62,5 @@ class FollowSwitch(RoomEntity, SwitchEntity):
         self._room.async_set_followed(self._name, False)
 
     async def async_added_to_hass(self) -> None:
-        self.async_on_remove(
-            async_dispatcher_connect(self.hass, self._room.signal_room, self.async_write_ha_state)
-        )
+        for signal in (self._room.signal_room, self._room.signal_online):
+            self.async_on_remove(async_dispatcher_connect(self.hass, signal, self.async_write_ha_state))

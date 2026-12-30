@@ -51,6 +51,9 @@
       },
       "connected": {
         "name": "Connexion"
+      },
+      "online": {
+        "name": "Joueur en ligne"
       }
     },
     "sensor": {
@@ -61,6 +64,10 @@
       "locations": {
         "name": "Lieux visités",
         "unit_of_measurement": "lieux"
+      },
+      "players_online": {
+        "name": "Joueurs en ligne",
+        "unit_of_measurement": "joueurs"
       }
     },
     "switch": {
@@ -78,6 +85,30 @@
               "useful": "Utile",
               "trap": "Piège",
               "filler": "Ordinaire"
+            }
+          }
+        }
+      },
+      "message": {
+        "name": "Message",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "item": "Objet envoyé",
+              "cheat": "Objet donné par le serveur",
+              "hint": "Indice",
+              "join": "Arrivée d’un joueur",
+              "part": "Départ d’un joueur",
+              "chat": "Discussion",
+              "server_chat": "Message du serveur",
+              "tutorial": "Aide",
+              "tags": "Étiquettes changées",
+              "command": "Résultat de commande",
+              "goal": "But atteint",
+              "release": "Libération",
+              "collect": "Collecte",
+              "countdown": "Compte à rebours",
+              "text": "Autre"
             }
           }
         }

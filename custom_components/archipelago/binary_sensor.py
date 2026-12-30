@@ -22,7 +22,13 @@ async def async_setup_entry(
 
     @callback
     def add(name: str) -> None:
-        async_add_entities([GoalBinarySensor(room, name, "goal"), ConnectedBinarySensor(room, name, "connected")])
+        async_add_entities(
+            [
+                GoalBinarySensor(room, name, "goal"),
+                OnlineBinarySensor(room, name, "online"),
+                ConnectedBinarySensor(room, name, "connected"),
+            ]
+        )
 
     async_add_entities([ServerBinarySensor(room)])
     for name in room.followed:
@@ -66,6 +72,24 @@ class GoalBinarySensor(SlotEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         return self._client.goal if self._client else None
+
+
+class OnlineBinarySensor(SlotEntity, BinarySensorEntity):
+    """On while someone plays the slot (its game is connected to the room)."""
+
+    @property
+    def available(self) -> bool:
+        return self._room.online(self._name) is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._room.online(self._name)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, self._room.signal_online, self.async_write_ha_state)
+        )
 
 
 class ConnectedBinarySensor(SlotEntity, BinarySensorEntity):

@@ -6,6 +6,12 @@
         "state": {
           "on": "mdi:trophy"
         }
+      },
+      "online": {
+        "default": "mdi:account-off-outline",
+        "state": {
+          "on": "mdi:account-check"
+        }
       }
     },
     "sensor": {
@@ -14,6 +20,9 @@
       },
       "locations": {
         "default": "mdi:map-marker-check-outline"
+      },
+      "players_online": {
+        "default": "mdi:account-group"
       }
     },
     "switch": {
@@ -24,6 +33,9 @@
     "event": {
       "item_received": {
         "default": "mdi:gift-outline"
+      },
+      "message": {
+        "default": "mdi:message-text-outline"
       }
     }
   },

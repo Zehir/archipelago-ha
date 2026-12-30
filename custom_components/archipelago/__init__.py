@@ -34,15 +34,23 @@ MARK_READ_SCHEMA = vol.Schema(
 
 
 @callback
-def _slot(hass: HomeAssistant, entity_id: str) -> tuple[Room, str] | None:
-    """Room and followed slot an entity of this integration belongs to."""
+def _room(hass: HomeAssistant, entity_id: str) -> tuple[Room, str] | None:
+    """Room an entity of this integration belongs to, and the unique id of the entity."""
     if not (entity := er.async_get(hass).async_get(entity_id)) or entity.platform != DOMAIN:
         return None
     entry = hass.config_entries.async_get_entry(entity.config_entry_id or "")
     if not entry or entry.state is not ConfigEntryState.LOADED:
         return None
-    room: Room = entry.runtime_data
-    return (room, name) if (name := room.slot_of(entity.unique_id)) else None
+    return entry.runtime_data, entity.unique_id
+
+
+@callback
+def _slot(hass: HomeAssistant, entity_id: str) -> tuple[Room, str] | None:
+    """Room and followed slot an entity of this integration belongs to."""
+    if not (found := _room(hass, entity_id)):
+        return None
+    room, unique_id = found
+    return (room, name) if (name := room.slot_of(unique_id)) else None
 
 
 @websocket_api.websocket_command(
@@ -58,6 +66,18 @@ def _ws_inventory(
         return
     room, name = found
     connection.send_result(msg["id"], {"slot": name, "items": room.inventory(name)})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/log", vol.Required(ATTR_ENTITY_ID): cv.entity_id}
+)
+@callback
+def _ws_log(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Last messages of the room of an entity, oldest first."""
+    if not (found := _room(hass, msg[ATTR_ENTITY_ID])):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Not an entity of a loaded room")
+        return
+    connection.send_result(msg["id"], {"lines": list(found[0].log)})
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -77,6 +97,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     hass.services.async_register(DOMAIN, SERVICE_MARK_READ, mark_read, schema=MARK_READ_SCHEMA)
     websocket_api.async_register_command(hass, _ws_inventory)
+    websocket_api.async_register_command(hass, _ws_log)
     return True
 
 

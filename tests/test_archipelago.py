@@ -153,6 +153,7 @@ async def test_statistics_forgotten(hass: HomeAssistant, server) -> None:
     entry = (await _add(hass, server))["result"]
     await _wait(hass, lambda: _entity(hass, "_slot_Zorim_items") and _entity(hass, "_follow_Zorim"))
     sensors = {_entity(hass, "_slot_Zorim_items"), _entity(hass, "_slot_Zorim_locations")}
+    room_sensors = {_entity(hass, "_players_online")}
 
     with patch("custom_components.archipelago.room.async_forget_statistics") as forget:
         await hass.services.async_call("switch", "turn_off", {"entity_id": _entity(hass, "_follow_Zorim")}, blocking=True)
@@ -164,7 +165,7 @@ async def test_statistics_forgotten(hass: HomeAssistant, server) -> None:
     with patch("custom_components.archipelago.async_forget_statistics") as forget:
         await hass.config_entries.async_remove(entry.entry_id)
         await hass.async_block_till_done()
-    assert set(forget.call_args.args[1]) == sensors
+    assert set(forget.call_args.args[1]) == sensors | room_sensors
 
 
 async def test_notifications(hass: HomeAssistant, server) -> None:
@@ -208,3 +209,63 @@ async def test_notifications(hass: HomeAssistant, server) -> None:
     await hass.async_block_till_done()
     assert len(sent) == 2
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_online(hass: HomeAssistant, server) -> None:
+    """Who plays right now: from the answer to `!status` at connection, then from the joins and parts."""
+    server.virtual[3], server.present[3], server.status[3] = [("AP",)], 1, 5  # Miyu was already playing
+    server.virtual[2] = [("TextOnly",)]  # a text client alone is nobody playing
+    await _add(hass, server)
+    await _wait(hass, lambda: _entity(hass, "_follow_Miyu") and _entity(hass, "_slot_Zorim_online"))
+    miyu, zorim2 = _entity(hass, "_follow_Miyu"), _entity(hass, "_follow_Zorim2")
+    online, players = _entity(hass, "_slot_Zorim_online"), _entity(hass, "_players_online")
+    await _wait(hass, lambda: hass.states.get(players).state == "1")
+    assert hass.states.get(players).attributes["players"] == ["Miyu"]
+    assert hass.states.get(miyu).attributes["online"] is True
+    assert hass.states.get(zorim2).attributes["online"] is False
+    assert hass.states.get(online).state == "off"  # only our own tracker is on the slot
+
+    await server.join(2)
+    await _wait(hass, lambda: hass.states.get(zorim2).attributes["online"] is True)
+    await server.join(1, tags=("Tracker",))  # another tracker is not a player
+    await server.join(1)
+    await _wait(hass, lambda: hass.states.get(online).state == "on")
+    assert hass.states.get(players).attributes["players"] == ["Miyu", "Zorim", "Zorim2"]
+
+    await server.leave(1, tags=("Tracker",))
+    await server.leave(2)
+    await _wait(hass, lambda: hass.states.get(zorim2).attributes["online"] is False)
+    assert hass.states.get(online).state == "on"
+    await server.leave(1)
+    await _wait(hass, lambda: hass.states.get(online).state == "off")
+    assert hass.states.get(players).attributes["players"] == ["Miyu"]
+
+
+async def test_log(hass: HomeAssistant, server, hass_ws_client) -> None:
+    """The messages of the room, as the text client shows them."""
+    await _add(hass, server)
+    await _wait(hass, lambda: _entity(hass, "_message") and _entity(hass, "_slot_Zorim_items"))
+    message, items = _entity(hass, "_message"), _entity(hass, "_slot_Zorim_items")
+    await _wait(hass, lambda: len(server.said) == 2 and hass.states.get(items).state == "4")
+
+    await server.chat(2, "hello")
+    await _wait(hass, lambda: hass.states.get(message).attributes.get("text") == "Zorim2: hello")
+    assert hass.states.get(message).attributes["event_type"] == "chat"
+    await server.join(1, tags=("Tracker",))  # trackers are not worth a line
+    await server.join(3)
+    await server.give(1, {"item": 1004, "location": 5001, "player": 2, "flags": 1})
+    await _wait(hass, lambda: hass.states.get(message).attributes["event_type"] == "item")
+
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "archipelago/log", "entity_id": message})
+    lines = (await ws.receive_json())["result"]["lines"]
+    assert [(line["type"], line["text"]) for line in lines] == [
+        ("chat", "Zorim2: hello"),
+        ("join", "Miyu (Team #1) playing Stardew Valley has joined. Client(0.6.5), ['AP']."),
+        ("item", "Zorim2 sent Master Sword to Zorim (Sly 1)"),
+    ]
+    assert lines[2]["parts"] == [
+        {"text": "Zorim2", "kind": "player"}, {"text": " sent "},
+        {"text": "Master Sword", "kind": "item", "class": "progression"}, {"text": " to "},
+        {"text": "Zorim", "kind": "player"}, {"text": " ("}, {"text": "Sly 1", "kind": "location"}, {"text": ")"}]
+    assert lines[0]["time"]

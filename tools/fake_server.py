@@ -48,6 +48,11 @@ class FakeServer:
         self.received: dict[int, list[dict]] = {n: [] for n in self.slots}
         self.clients: dict[web.WebSocketResponse, int] = {}
         self.goal: set[int] = set()
+        self.status: dict[int, int] = dict.fromkeys(self.slots, 0)  # client status of each slot
+        self.present: dict[int, int] = dict.fromkeys(self.slots, 0)  # game connections of each slot
+        self.tags: dict[web.WebSocketResponse, list[str]] = {}
+        self.virtual: dict[int, list[tuple[str, ...]]] = {n: [] for n in self.slots}  # tags of the clients of join()
+        self.said: list[str] = []  # what our real clients said
         self.random = random.Random(1)
         for number in self.slots:
             self.received[number] = [{**self.item(number), "location": -2, "player": 0}] + [
@@ -64,6 +69,13 @@ class FakeServer:
 
     async def give(self, slot: int, item: dict | None = None) -> None:
         self.received[slot].append(item or self.item(slot))
+        item = self.received[slot][-1]
+        await self._print("ItemSend", slot, [
+            {"text": str(item["player"]), "type": "player_id"}, {"text": " sent "},
+            {"text": str(item["item"]), "type": "item_id", "player": slot, "flags": item["flags"]}, {"text": " to "},
+            {"text": str(slot), "type": "player_id"}, {"text": " ("},
+            {"text": str(item["location"]), "type": "location_id", "player": item["player"]}, {"text": ")"}],
+            receiving=slot, item=item)
         for ws, number in list(self.clients.items()):
             if number == slot:
                 await ws.send_json([
@@ -75,6 +87,58 @@ class FakeServer:
         for ws, number in list(self.clients.items()):
             if number == slot:
                 await ws.send_json([{"cmd": "SetReply", "key": f"_read_client_status_0_{slot}", "value": 30}])
+
+    async def _status(self, slot: int, value: int) -> None:
+        self.status[slot] = value
+        for ws in list(self.clients):
+            await ws.send_json([{"cmd": "SetReply", "key": f"_read_client_status_0_{slot}", "value": value}])
+
+    async def _print(self, kind: str, slot: int, data: list[dict], **more) -> None:
+        for ws in list(self.clients):
+            if "NoText" not in self.tags.get(ws, []):
+                await ws.send_json([{"cmd": "PrintJSON", "type": kind, "team": 0, "slot": slot, "data": data, **more}])
+
+    async def _say(self, kind: str, slot: int, text: str, **more) -> None:
+        await self._print(kind, slot, [{"text": text}], **more)
+
+    async def chat(self, slot: int, text: str) -> None:
+        """A player says something."""
+        await self._say("Chat", slot, f"{self.slots[slot][0]}: {text}", message=text)
+
+    def status_text(self, tag: str) -> str:
+        """Answer to `!status [tag]`, as the real server words it."""
+        lines = ["Player Status on team 0:"]
+        for number, (name, _) in self.slots.items():
+            clients = [self.tags[ws] for ws, slot in self.clients.items() if slot == number] + self.virtual[number]
+            count, tagged = len(clients), len([tags for tags in clients if tag in tags])
+            lines.append(
+                f"{name} has {count} connection{'' if count == 1 else 's'}"
+                + (f" {tagged} of which are tagged {tag}" if count and tag else "")
+                + (" and has finished." if number in self.goal else ".") + f" ({len(self.received[number])}/50)")
+        return "\n".join(lines)
+
+    async def join(self, slot: int, tags: tuple[str, ...] = ("AP",), status: int | None = None) -> None:
+        """A client connects to a slot: a game by default, a tracker with the Tracker tag."""
+        name, game = self.slots[slot]
+        self.virtual[slot].append(tuple(tags))
+        if "Tracker" not in tags:
+            self.present[slot] += 1
+        if self.status[slot] == 0:
+            await self._status(slot, 5)
+        verb = "tracking" if "Tracker" in tags else "playing"
+        await self._say("Join", slot, f"{name} (Team #1) {verb} {game} has joined. Client(0.6.5), {list(tags)}.", tags=list(tags))
+        if status:
+            await self._status(slot, status)
+
+    async def leave(self, slot: int, tags: tuple[str, ...] = ("AP",)) -> None:
+        name = self.slots[slot][0]
+        self.virtual[slot].remove(tuple(tags))
+        if "Tracker" not in tags:
+            self.present[slot] -= 1
+        if not self.present[slot] and slot not in self.clients.values():
+            await self._status(slot, 0)
+        verb = "stopped tracking" if "Tracker" in tags else "left"
+        await self._say("Part", slot, f"{name} (Team #1) has {verb} the game. Client(0.6.5), {list(tags)}.")
 
     async def handle(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(compress=True)
@@ -105,6 +169,9 @@ class FakeServer:
                 await ws.send_json([{"cmd": "ConnectionRefused", "errors": errors}])
                 return
             self.clients[ws] = slot
+            self.tags[ws] = list(packet.get("tags") or [])
+            if self.status[slot] == 0:
+                self.status[slot] = 5
             await ws.send_json([{
                 "cmd": "Connected", "team": 0, "slot": slot,
                 "players": [{"team": 0, "slot": n, "alias": name, "name": name} for n, (name, _) in self.slots.items()],
@@ -115,9 +182,16 @@ class FakeServer:
             }, {"cmd": "ReceivedItems", "index": 0, "items": list(self.received[slot])}])
         elif cmd == "Sync":
             await ws.send_json([{"cmd": "ReceivedItems", "index": 0, "items": list(self.received[self.clients[ws]])}])
+        elif cmd == "Say":
+            self.said.append(packet["text"])
+            await self.chat(self.clients[ws], packet["text"])
+            if packet["text"].startswith("!status"):
+                await ws.send_json([{"cmd": "PrintJSON", "type": "CommandResult",
+                                     "data": [{"text": self.status_text(packet["text"].partition(" ")[2])}]}])
         elif cmd == "Get":
+            numbers = {key: int(key.rsplit("_", 1)[1]) for key in packet["keys"]}
             await ws.send_json([{"cmd": "Retrieved", "keys": {
-                key: 30 if self.clients[ws] in self.goal else 20 for key in packet["keys"]}}])
+                key: 30 if number in self.goal else self.status.get(number, 0) for key, number in numbers.items()}}])
 
     def app(self) -> web.Application:
         app = web.Application()

@@ -53,7 +53,9 @@ Server device:
 | Entity | Description |
 |---|---|
 | Server (binary sensor) | On while the server answers. Attributes: `status`, `error`. |
-| Follow *slot* (switch) | One per player of the game. Attributes: `slot`, `game`. |
+| Follow *slot* (switch) | One per player of the game. Attributes: `slot`, `game`, `online`. |
+| Players online (sensor) | Number of players who are playing right now. Attribute: `players`, their names. |
+| Message (event) | Fires for each message of the room, as in the text client. The event type is the kind of message (`chat`, `item`, `hint`, `join`, `part`, `goal`...); attribute `text`. |
 
 One device per followed slot:
 
@@ -62,6 +64,7 @@ One device per followed slot:
 | Received items (sensor) | Number of items received. Attributes: `game`, `status`, `checked`, `total`, `goal`, `unread` (items not marked as read) and `items`, the latest 30 items, newest first. |
 | Checked locations (sensor) | Number of locations checked by the slot. Attribute: `total`. |
 | Goal completed (binary sensor) | On once the slot has completed its goal. |
+| Player online (binary sensor) | On while someone plays the slot. |
 | Connection (binary sensor) | On while the connection to the slot is up. Attributes: `status`, `error`. |
 | Item received (event) | Fires for each item received. The event type is the class of the item. Attributes: `item`, `from`, `location`, `origin`. |
 
@@ -104,6 +107,22 @@ const { items } = await hass.callWS({ type: "archipelago/inventory", entity_id: 
 
 It returns every item received by the slot, newest first, with the same keys as above.
 
+## Message log
+
+The connection of the slot given at setup also listens to the room, like the
+text client: chat, items sent, hints, players joining and leaving. The last 300
+messages are kept in memory (they are gone after a restart of Home Assistant)
+and the Message event entity fires for each one. The joins and parts of
+trackers are left out.
+
+The `archipelago/log` WebSocket command returns them, oldest first, for any
+entity of the room:
+
+```js
+const { lines } = await hass.callWS({ type: "archipelago/log", entity_id: "event.my_room_message" });
+// { time, type, text, parts: [{ text, kind?: "player" | "item" | "location" | "entrance", class? }] }
+```
+
 ## Notifications
 
 No automation needed for the usual case: on the integration page, **Add notification** creates a rule with
@@ -139,6 +158,7 @@ actions:
 ## Good to know
 
 - **Item times.** The server does not say when an item was received. The integration records when it sees each item arrive: items already received when a slot is first followed have no time and fire no event, and items that arrived while Home Assistant was off get the time it came back (at most 25 events at once).
+- **Who is online.** When it connects, the integration asks the server who is there with `!status Tracker` and `!status TextOnly`, then follows who joins and who leaves. Trackers and text clients do not count as players. The two commands show in the chat of the room, under the name of the slot given at setup, each time Home Assistant connects; they are left out of the message log.
 - **Chat.** Each followed slot announces itself in the game chat ("… tracking … has joined"), like any tracker.
 - **One connection per followed slot**, plus the one of the slot given at setup, which stays open even if you stop following it.
 
