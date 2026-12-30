@@ -1,0 +1,25 @@
+"""Constants for the Archipelago integration."""
+
+DOMAIN = "archipelago"
+
+CONF_ADDRESS = "address"
+CONF_PASSWORD = "password"
+CONF_SLOT = "slot"  # slot used to enter the room: the server lists the others only once connected
+CONF_SLOTS = "slots"  # followed slots (entry options)
+
+DEFAULT_PORT = 38281
+RETRY_DELAY = 60  # seconds before trying to connect again
+MAX_ITEMS = 30  # latest items exposed per slot
+MAX_TIMES = 200  # arrival times kept per slot
+MAX_EVENTS = 25  # events fired at most when items arrive in bulk
+
+STATE_CONNECTING = "connecting"
+STATE_CONNECTED = "connected"
+STATE_REFUSED = "refused"
+STATE_UNREACHABLE = "unreachable"
+
+CLASS_PROGRESSION = "progression"
+CLASS_USEFUL = "useful"
+CLASS_TRAP = "trap"
+CLASS_FILLER = "filler"
+ITEM_CLASSES = [CLASS_PROGRESSION, CLASS_USEFUL, CLASS_TRAP, CLASS_FILLER]

@@ -1,0 +1,87 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Archipelago room",
+        "description": "Follow the items received by slots of a multiworld game.",
+        "data": {
+          "address": "Server address",
+          "password": "Room password",
+          "slot": "One of the slots"
+        },
+        "data_description": {
+          "address": "Host and port, for example archipelago.gg:38281. Add ws:// or wss:// in front to force one.",
+          "password": "Leave empty if the room has none.",
+          "slot": "Name of any player of the game. The server only lists the slots once connected to one of them; the others then appear as switches."
+        }
+      },
+      "reconfigure": {
+        "title": "Archipelago room",
+        "data": {
+          "address": "Server address",
+          "password": "Room password",
+          "slot": "One of the slots"
+        },
+        "data_description": {
+          "address": "Host and port, for example archipelago.gg:38281. Add ws:// or wss:// in front to force one.",
+          "password": "Leave empty if the room has none.",
+          "slot": "Name of any player of the game. The server only lists the slots once connected to one of them; the others then appear as switches."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach an Archipelago server at this address.",
+      "invalid_password": "Wrong password.",
+      "invalid_slot": "No slot has this name in the game.",
+      "refused": "The server refused the connection."
+    },
+    "abort": {
+      "already_configured": "This server is already configured.",
+      "reconfigure_successful": "Settings saved.",
+      "another_room": "To follow another server, add it as a new entry."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "server": {
+        "name": "Server"
+      },
+      "goal": {
+        "name": "Goal completed"
+      },
+      "connected": {
+        "name": "Connection"
+      }
+    },
+    "sensor": {
+      "items": {
+        "name": "Received items",
+        "unit_of_measurement": "items"
+      },
+      "locations": {
+        "name": "Checked locations",
+        "unit_of_measurement": "locations"
+      }
+    },
+    "switch": {
+      "follow": {
+        "name": "Follow {slot}"
+      }
+    },
+    "event": {
+      "item_received": {
+        "name": "Item received",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "progression": "Progression",
+              "useful": "Useful",
+              "trap": "Trap",
+              "filler": "Filler"
+            }
+          }
+        }
+      }
+    }
+  }
+}

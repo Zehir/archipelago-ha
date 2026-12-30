@@ -1,0 +1,30 @@
+{
+  "entity": {
+    "binary_sensor": {
+      "goal": {
+        "default": "mdi:trophy-outline",
+        "state": {
+          "on": "mdi:trophy"
+        }
+      }
+    },
+    "sensor": {
+      "items": {
+        "default": "mdi:treasure-chest-outline"
+      },
+      "locations": {
+        "default": "mdi:map-marker-check-outline"
+      }
+    },
+    "switch": {
+      "follow": {
+        "default": "mdi:island"
+      }
+    },
+    "event": {
+      "item_received": {
+        "default": "mdi:gift-outline"
+      }
+    }
+  }
+}

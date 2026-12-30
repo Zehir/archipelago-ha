@@ -1,0 +1,87 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Salle Archipelago",
+        "description": "Suit les objets reçus par des slots d’une partie multiworld.",
+        "data": {
+          "address": "Adresse du serveur",
+          "password": "Mot de passe de la salle",
+          "slot": "Un des slots"
+        },
+        "data_description": {
+          "address": "Hôte et port, par exemple archipelago.gg:38281. Ajouter ws:// ou wss:// devant pour forcer l’un des deux.",
+          "password": "Laisser vide si la salle n’en a pas.",
+          "slot": "Nom de n’importe quel joueur de la partie. Le serveur ne donne la liste des slots qu’une fois connecté à l’un d’eux ; les autres apparaissent ensuite en interrupteurs."
+        }
+      },
+      "reconfigure": {
+        "title": "Salle Archipelago",
+        "data": {
+          "address": "Adresse du serveur",
+          "password": "Mot de passe de la salle",
+          "slot": "Un des slots"
+        },
+        "data_description": {
+          "address": "Hôte et port, par exemple archipelago.gg:38281. Ajouter ws:// ou wss:// devant pour forcer l’un des deux.",
+          "password": "Laisser vide si la salle n’en a pas.",
+          "slot": "Nom de n’importe quel joueur de la partie. Le serveur ne donne la liste des slots qu’une fois connecté à l’un d’eux ; les autres apparaissent ensuite en interrupteurs."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Aucun serveur Archipelago ne répond à cette adresse.",
+      "invalid_password": "Mot de passe refusé.",
+      "invalid_slot": "Aucun slot ne porte ce nom dans la partie.",
+      "refused": "Le serveur a refusé la connexion."
+    },
+    "abort": {
+      "already_configured": "Ce serveur est déjà configuré.",
+      "reconfigure_successful": "Réglages enregistrés.",
+      "another_room": "Pour suivre un autre serveur, l’ajouter comme nouvelle entrée."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "server": {
+        "name": "Serveur"
+      },
+      "goal": {
+        "name": "But atteint"
+      },
+      "connected": {
+        "name": "Connexion"
+      }
+    },
+    "sensor": {
+      "items": {
+        "name": "Objets reçus",
+        "unit_of_measurement": "objets"
+      },
+      "locations": {
+        "name": "Lieux visités",
+        "unit_of_measurement": "lieux"
+      }
+    },
+    "switch": {
+      "follow": {
+        "name": "Suivre {slot}"
+      }
+    },
+    "event": {
+      "item_received": {
+        "name": "Objet reçu",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "progression": "Progression",
+              "useful": "Utile",
+              "trap": "Piège",
+              "filler": "Ordinaire"
+            }
+          }
+        }
+      }
+    }
+  }
+}

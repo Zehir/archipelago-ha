@@ -1,0 +1,185 @@
+"""One Archipelago room (a config entry): its connections, slots and item times."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+import uuid
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .client import DataPackages, SlotClient
+from .const import (
+    CONF_ADDRESS,
+    CONF_PASSWORD,
+    CONF_SLOT,
+    CONF_SLOTS,
+    DOMAIN,
+    MAX_EVENTS,
+    MAX_ITEMS,
+    MAX_TIMES,
+)
+
+type ArchipelagoConfigEntry = ConfigEntry[Room]
+
+
+class Room:
+    """Follows the slots chosen by the user in one multiworld room."""
+
+    def __init__(self, hass: HomeAssistant, entry: ArchipelagoConfigEntry) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.clients: dict[str, SlotClient] = {}
+        self.slots: dict[str, str] = {}  # every player slot of the room: name -> game
+        self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self._names: DataPackages = hass.data.setdefault(DOMAIN, DataPackages())
+        self._seed = ""
+        # The server gives no time for items: slot -> {"seen": count, "times": {index: when it arrived}}
+        self._memory: dict[str, dict[str, Any]] = {}
+        self._uid = ""
+        self.signal_room = f"{DOMAIN}_{entry.entry_id}_room"  # slot list or followed slots changed
+        self.signal_follow = f"{DOMAIN}_{entry.entry_id}_follow"  # a slot is now followed (argument: its name)
+
+    def signal_slot(self, name: str) -> str:
+        """Signal sent when the data of a slot changes."""
+        return f"{DOMAIN}_{self.entry.entry_id}_slot_{name}"
+
+    def signal_item(self, name: str) -> str:
+        """Signal sent for each item a slot receives (argument: the item)."""
+        return f"{DOMAIN}_{self.entry.entry_id}_item_{name}"
+
+    def slot_device(self, name: str) -> tuple[str, str]:
+        return (DOMAIN, f"{self.entry.entry_id}_slot_{name}")
+
+    @property
+    def access_slot(self) -> str:
+        """Slot whose connection lists the room; kept open even when not followed."""
+        return self.entry.data[CONF_SLOT]
+
+    @property
+    def followed(self) -> list[str]:
+        return list(self.entry.options.get(CONF_SLOTS, []))
+
+    async def async_load(self) -> None:
+        data = await self._store.async_load() or {}
+        self.slots = data.get("slots", {})
+        self._seed = data.get("seed", "")
+        self._memory = data.get("memory", {})
+        self._uid = data.get("uid") or str(uuid.uuid4())
+
+    @callback
+    def async_start(self) -> None:
+        devices = dr.async_get(self.hass)
+        kept = {self.slot_device(name) for name in self.followed} | {(DOMAIN, self.entry.entry_id)}
+        for device in dr.async_entries_for_config_entry(devices, self.entry.entry_id):
+            if not device.identifiers & kept:
+                devices.async_remove_device(device.id)
+        for name in {self.access_slot, *self.followed}:
+            self._start(name)
+
+    async def async_stop(self) -> None:
+        tasks = list(self._tasks.values())
+        self._tasks.clear()
+        self.clients.clear()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await self._store.async_save(self._data())
+
+    def _start(self, name: str) -> None:
+        if name in self.clients:
+            return
+        client = self.clients[name] = SlotClient(
+            async_get_clientsession(self.hass),
+            self._names,
+            self.entry.data[CONF_ADDRESS],
+            self.entry.data.get(CONF_PASSWORD, ""),
+            name,
+            self._uid,
+            self._on_change,
+            self._on_room,
+            self._on_items,
+        )
+        self._tasks[name] = self.entry.async_create_background_task(
+            self.hass, client.async_run(), f"{DOMAIN} {name}"
+        )
+
+    @callback
+    def async_set_followed(self, name: str, follow: bool) -> None:
+        """Start or stop following a slot; its device comes and goes with it."""
+        slots = [slot for slot in self.followed if slot != name] + ([name] if follow else [])
+        self.hass.config_entries.async_update_entry(
+            self.entry, options={**self.entry.options, CONF_SLOTS: slots}
+        )
+        if follow:
+            self._start(name)
+            async_dispatcher_send(self.hass, self.signal_follow, name)
+        else:
+            if name != self.access_slot and (task := self._tasks.pop(name, None)):
+                task.cancel()
+                self.clients.pop(name, None)
+            devices = dr.async_get(self.hass)
+            if device := devices.async_get_device(identifiers={self.slot_device(name)}):
+                devices.async_remove_device(device.id)
+        async_dispatcher_send(self.hass, self.signal_room)
+
+    def latest(self, name: str) -> list[dict[str, Any]]:
+        """Latest items of a slot, newest first."""
+        client = self.clients[name]
+        times = self._memory.get(name, {}).get("times", {})
+        last = len(client.items) - 1
+        return [client.describe(i, times.get(str(i))) for i in range(last, max(-1, last - MAX_ITEMS), -1)]
+
+    def _data(self) -> dict[str, Any]:
+        return {"slots": self.slots, "seed": self._seed, "memory": self._memory, "uid": self._uid}
+
+    @callback
+    def _on_change(self, client: SlotClient) -> None:
+        async_dispatcher_send(self.hass, self.signal_slot(client.name))
+
+    @callback
+    def _on_room(self, client: SlotClient) -> None:
+        """A slot is connected: it tells which game is running and who plays."""
+        new_seed = client.seed != self._seed
+        if new_seed:
+            self._seed, self._memory = client.seed, {}
+        if not new_seed and client.room_slots == self.slots:
+            return
+        self.slots = dict(client.room_slots)
+        for name in [slot for slot in self.followed if slot not in self.slots]:
+            self.async_set_followed(name, False)
+        entities = er.async_get(self.hass)
+        prefix = f"{self.entry.entry_id}_follow_"
+        for entity in er.async_entries_for_config_entry(entities, self.entry.entry_id):
+            if entity.unique_id.startswith(prefix) and entity.unique_id.removeprefix(prefix) not in self.slots:
+                entities.async_remove(entity.entity_id)
+        self._store.async_delay_save(self._data, 5)
+        async_dispatcher_send(self.hass, self.signal_room)
+
+    @callback
+    def _on_items(self, client: SlotClient) -> None:
+        """Note when the new items arrived and announce them."""
+        memory = self._memory.setdefault(client.name, {"seen": None, "times": {}})
+        count, seen = len(client.items), memory["seen"]
+        now = dt_util.utcnow().isoformat(timespec="seconds")
+        new: list[int] = []
+        if seen is None or count < seen:  # first look at this game: nothing to date
+            memory["times"] = {}
+        else:
+            new = list(range(seen, count))
+            for index in new:
+                memory["times"][str(index)] = now
+            for index in sorted(memory["times"], key=int)[:-MAX_TIMES]:
+                del memory["times"][index]
+        if seen != count:
+            memory["seen"] = count
+            self._store.async_delay_save(self._data, 5)
+        for index in new[-MAX_EVENTS:]:
+            async_dispatcher_send(self.hass, self.signal_item(client.name), client.describe(index, now))
