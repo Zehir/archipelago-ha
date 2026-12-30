@@ -181,6 +181,7 @@ class SlotClient:
         self._listen = listen
         self._tracked = tracked or set
         self._on_message = on_message
+        self._ws: aiohttp.ClientWebSocketResponse | None = None
         self._counts: dict[str, dict[int, tuple[int, int]]] = {}  # tag -> slot number -> (connections, tagged)
         self.numbers: dict[str, int] = {}  # player slots of the room: name -> number
         self.online: dict[int, bool] = {}  # slot number -> someone is playing it
@@ -229,7 +230,7 @@ class SlotClient:
             await asyncio.sleep(RETRY_DELAY)
 
     async def _async_session(self) -> None:
-        ws = await async_open(self._session, self._address)
+        ws = self._ws = await async_open(self._session, self._address)
         try:
             async for msg in ws:
                 if msg.type is not aiohttp.WSMsgType.TEXT:
@@ -237,7 +238,17 @@ class SlotClient:
                 for packet in msg.json():
                     await self._async_packet(ws, packet)
         finally:
+            self._ws = None
             await ws.close()
+
+    async def async_say(self, text: str) -> None:
+        """Say something in the room, as this slot: chat, or a `!command`."""
+        if self._ws is None or self.state != STATE_CONNECTED:
+            raise CannotConnect("not connected")
+        try:
+            await self._ws.send_json([{"cmd": "Say", "text": text}])
+        except (aiohttp.ClientError, OSError, RuntimeError) as err:
+            raise CannotConnect(str(err) or type(err).__name__) from err
 
     async def _async_packet(self, ws: aiohttp.ClientWebSocketResponse, packet: dict[str, Any]) -> None:
         cmd = packet.get("cmd")

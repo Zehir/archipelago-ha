@@ -123,6 +123,17 @@ const { lines } = await hass.callWS({ type: "archipelago/log", entity_id: "event
 // { time, type, text, parts: [{ text, kind?: "player" | "item" | "location" | "entrance", class? }] }
 ```
 
+To write in the room, the `archipelago.say` action sends a chat message, or a
+command such as `!hint Hookshot`, under the name of the slot given at setup.
+The answer of the server comes back in the log.
+
+```yaml
+action: archipelago.say
+data:
+  entity_id: event.my_room_message
+  message: "!hint Hookshot"
+```
+
 ## Notifications
 
 No automation needed for the usual case: on the integration page, **Add notification** creates a rule with

@@ -133,11 +133,31 @@
           "description": "Position des objets dans la liste reçue (l’index de l’attribut items)."
         }
       }
+    },
+    "say": {
+      "name": "Dire dans la salle",
+      "description": "Envoie un message de discussion, ou une commande comme !hint, dans la salle, sous le nom du slot donné à l’installation.",
+      "fields": {
+        "entity_id": {
+          "name": "Salle",
+          "description": "N’importe quelle entité de la salle."
+        },
+        "message": {
+          "name": "Message",
+          "description": "Le texte à envoyer, sur une ligne."
+        }
+      }
     }
   },
   "exceptions": {
     "not_a_slot": {
       "message": "{entity_id} n’est pas une entité d’un slot Archipelago suivi."
+    },
+    "not_a_room": {
+      "message": "{entity_id} n’est pas une entité d’une salle Archipelago chargée."
+    },
+    "not_connected": {
+      "message": "{room} n’est pas connectée : le message n’est pas parti."
     }
   },
   "config_subentries": {

@@ -133,11 +133,31 @@
           "description": "Position of the items in the received list (the index of the items attribute)."
         }
       }
+    },
+    "say": {
+      "name": "Say in the room",
+      "description": "Sends a chat message, or a command such as !hint, to the room, under the name of the slot given at setup.",
+      "fields": {
+        "entity_id": {
+          "name": "Room",
+          "description": "Any entity of the room."
+        },
+        "message": {
+          "name": "Message",
+          "description": "The text to send, on one line."
+        }
+      }
     }
   },
   "exceptions": {
     "not_a_slot": {
       "message": "{entity_id} is not an entity of a followed Archipelago slot."
+    },
+    "not_a_room": {
+      "message": "{entity_id} is not an entity of a loaded Archipelago room."
+    },
+    "not_connected": {
+      "message": "{room} is not connected: the message was not sent."
     }
   },
   "config_subentries": {

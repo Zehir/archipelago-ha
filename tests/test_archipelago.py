@@ -3,7 +3,11 @@
 import asyncio
 from unittest.mock import patch
 
+import pytest
+import voluptuous as vol
+
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
@@ -269,3 +273,12 @@ async def test_log(hass: HomeAssistant, server, hass_ws_client) -> None:
         {"text": "Master Sword", "kind": "item", "class": "progression"}, {"text": " to "},
         {"text": "Zorim", "kind": "player"}, {"text": " ("}, {"text": "Sly 1", "kind": "location"}, {"text": ")"}]
     assert lines[0]["time"]
+
+    # Saying something goes out under the name of the access slot, and comes back in the log.
+    await hass.services.async_call(DOMAIN, "say", {"entity_id": message, "message": " hi all "}, blocking=True)
+    await _wait(hass, lambda: hass.states.get(message).attributes["text"] == "Zorim: hi all")
+    assert server.said[-1] == "hi all"
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "say", {"entity_id": message, "message": "two\nlines"}, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "say", {"entity_id": "sun.sun", "message": "x"}, blocking=True)

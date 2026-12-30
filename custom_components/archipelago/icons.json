@@ -42,6 +42,9 @@
   "services": {
     "mark_read": {
       "service": "mdi:email-open-outline"
+    },
+    "say": {
+      "service": "mdi:send"
     }
   }
 }

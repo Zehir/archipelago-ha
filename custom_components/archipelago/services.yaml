@@ -16,3 +16,16 @@ mark_read:
       required: false
       selector:
         object:
+say:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: archipelago
+          multiple: true
+    message:
+      required: true
+      example: "!hint Hookshot"
+      selector:
+        text:

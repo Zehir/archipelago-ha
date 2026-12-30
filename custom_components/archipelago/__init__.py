@@ -10,11 +10,12 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
+from .client import CannotConnect
 from .const import DOMAIN
 from .room import ArchipelagoConfigEntry, Room, async_forget_statistics
 
@@ -29,6 +30,23 @@ MARK_READ_SCHEMA = vol.Schema(
         vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
         vol.Optional(ATTR_ITEM): cv.string,
         vol.Optional(ATTR_INDEX): vol.All(cv.ensure_list, [vol.Coerce(int)]),
+    }
+)
+
+
+def _printable(text: str) -> str:
+    if not text.isprintable():
+        raise vol.Invalid("the message must be on one line, without control characters")
+    return text
+
+
+SERVICE_SAY = "say"
+ATTR_MESSAGE = "message"
+SAY_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+        # The server refuses what is not printable (line breaks) and what is longer than 2000 characters.
+        vol.Required(ATTR_MESSAGE): vol.All(cv.string, vol.Strip, vol.Length(min=1, max=2000), _printable),
     }
 )
 
@@ -95,7 +113,28 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             room, name = found
             room.async_mark_read(name, call.data.get(ATTR_ITEM), call.data.get(ATTR_INDEX))
 
+    async def say(call: ServiceCall) -> None:
+        rooms: dict[str, Room] = {}
+        for entity_id in call.data[ATTR_ENTITY_ID]:
+            if not (found := _room(hass, entity_id)):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="not_a_room",
+                    translation_placeholders={"entity_id": entity_id},
+                )
+            rooms[found[0].entry.entry_id] = found[0]
+        for room in rooms.values():
+            try:
+                await room.async_say(call.data[ATTR_MESSAGE])
+            except CannotConnect as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="not_connected",
+                    translation_placeholders={"room": room.entry.title},
+                ) from err
+
     hass.services.async_register(DOMAIN, SERVICE_MARK_READ, mark_read, schema=MARK_READ_SCHEMA)
+    hass.services.async_register(DOMAIN, SERVICE_SAY, say, schema=SAY_SCHEMA)
     websocket_api.async_register_command(hass, _ws_inventory)
     websocket_api.async_register_command(hass, _ws_log)
     return True

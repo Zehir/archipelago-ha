@@ -17,7 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .client import DataPackages, SlotClient
+from .client import CannotConnect, DataPackages, SlotClient
 from .const import (
     STATE_CONNECTED,
     CONF_ADDRESS,
@@ -162,6 +162,12 @@ class Room:
                 devices.async_remove_device(device.id)
                 async_forget_statistics(self.hass, sensors)
         async_dispatcher_send(self.hass, self.signal_room)
+
+    async def async_say(self, text: str) -> None:
+        """Say something in the room, under the name of the access slot. Raises CannotConnect."""
+        if not (client := self.clients.get(self.access_slot)):
+            raise CannotConnect("not connected")
+        await client.async_say(text)
 
     def online(self, name: str) -> bool | None:
         """Whether someone plays this slot right now; None while the server is away."""
