@@ -16,7 +16,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
-from .room import ArchipelagoConfigEntry, Room
+from .room import ArchipelagoConfigEntry, Room, async_forget_statistics
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.SENSOR, Platform.SWITCH]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -98,3 +98,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ArchipelagoConfigEntry)
 
 async def async_remove_entry(hass: HomeAssistant, entry: ArchipelagoConfigEntry) -> None:
     await Store(hass, 1, f"{DOMAIN}.{entry.entry_id}").async_remove()
+    # The registry forgets the entities right after this.
+    async_forget_statistics(
+        hass,
+        [
+            entity.entity_id
+            for entity in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+            if entity.domain == "sensor"
+        ],
+    )

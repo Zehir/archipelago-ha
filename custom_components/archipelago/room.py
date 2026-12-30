@@ -29,6 +29,15 @@ from .const import (
 type ArchipelagoConfigEntry = ConfigEntry[Room]
 
 
+@callback
+def async_forget_statistics(hass: HomeAssistant, entity_ids: list[str]) -> None:
+    """Drop the long-term statistics of removed sensors: nothing would ever clean them."""
+    if entity_ids and "recorder" in hass.config.components:
+        from homeassistant.components.recorder import get_instance  # noqa: PLC0415
+
+        get_instance(hass).async_clear_statistics(entity_ids)
+
+
 class Room:
     """Follows the slots chosen by the user in one multiworld room."""
 
@@ -128,7 +137,13 @@ class Room:
                 self.clients.pop(name, None)
             devices = dr.async_get(self.hass)
             if device := devices.async_get_device(identifiers={self.slot_device(name)}):
+                sensors = [
+                    entity.entity_id
+                    for entity in er.async_entries_for_device(er.async_get(self.hass), device.id, True)
+                    if entity.domain == "sensor"
+                ]
                 devices.async_remove_device(device.id)
+                async_forget_statistics(self.hass, sensors)
         async_dispatcher_send(self.hass, self.signal_room)
 
     def inventory(self, name: str, limit: int | None = None) -> list[dict[str, Any]]:

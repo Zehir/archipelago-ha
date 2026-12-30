@@ -1,6 +1,9 @@
 {
   "domain": "archipelago",
   "name": "Archipelago",
+  "after_dependencies": [
+    "recorder"
+  ],
   "codeowners": [
     "@Zehir"
   ],
@@ -13,5 +16,5 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/Zehir/archipelago-ha/issues",
   "requirements": [],
-  "version": "0.2.0"
+  "version": "0.2.1"
 }

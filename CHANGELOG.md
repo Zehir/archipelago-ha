@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
+### Fixed
+
+- The long-term statistics of a slot's sensors are deleted when the slot is no
+  longer followed or the room is removed, instead of staying behind without an
+  entity.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
@@ -32,6 +40,7 @@ First version.
   sender and location), checked locations, goal completed, and an event entity
   that fires for each item received.
 
-[Unreleased]: https://github.com/Zehir/archipelago-ha/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Zehir/archipelago-ha/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Zehir/archipelago-ha/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/Zehir/archipelago-ha/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Zehir/archipelago-ha/releases/tag/v0.1.0

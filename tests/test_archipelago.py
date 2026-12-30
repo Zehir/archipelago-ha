@@ -1,6 +1,7 @@
 """End-to-end tests against the fake server."""
 
 import asyncio
+from unittest.mock import patch
 
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -145,3 +146,22 @@ async def test_server_off(hass: HomeAssistant, server) -> None:
     assert hass.states.get(_entity(hass, "_server")).state == "off"
     assert hass.states.get(_entity(hass, "_slot_Zorim_items")).state == "unavailable"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_statistics_forgotten(hass: HomeAssistant, server) -> None:
+    """Sensors that go away take their long-term statistics with them."""
+    entry = (await _add(hass, server))["result"]
+    await _wait(hass, lambda: _entity(hass, "_slot_Zorim_items") and _entity(hass, "_follow_Zorim"))
+    sensors = {_entity(hass, "_slot_Zorim_items"), _entity(hass, "_slot_Zorim_locations")}
+
+    with patch("custom_components.archipelago.room.async_forget_statistics") as forget:
+        await hass.services.async_call("switch", "turn_off", {"entity_id": _entity(hass, "_follow_Zorim")}, blocking=True)
+        await hass.async_block_till_done()
+    assert set(forget.call_args.args[1]) == sensors
+
+    await hass.services.async_call("switch", "turn_on", {"entity_id": _entity(hass, "_follow_Zorim")}, blocking=True)
+    await _wait(hass, lambda: _entity(hass, "_slot_Zorim_items"))
+    with patch("custom_components.archipelago.async_forget_statistics") as forget:
+        await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    assert set(forget.call_args.args[1]) == sensors
