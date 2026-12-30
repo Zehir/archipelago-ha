@@ -83,5 +83,30 @@
         }
       }
     }
+  },
+  "services": {
+    "mark_read": {
+      "name": "Mark items as read",
+      "description": "Marks received items of a slot as read. Without item or index, all of them.",
+      "fields": {
+        "entity_id": {
+          "name": "Slot",
+          "description": "Received items sensor of the slot."
+        },
+        "item": {
+          "name": "Item",
+          "description": "Name of the item: every copy of it is marked as read."
+        },
+        "index": {
+          "name": "Index",
+          "description": "Position of the items in the received list (the index of the items attribute)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_a_slot": {
+      "message": "{entity_id} is not an entity of a followed Archipelago slot."
+    }
   }
 }

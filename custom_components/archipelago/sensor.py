@@ -49,6 +49,7 @@ class ItemsSensor(SlotEntity, SensorEntity):
             "checked": len(client.checked),
             "total": client.total,
             "goal": client.goal,
+            "unread": self._room.unread(self._name),
             "items": self._room.latest(self._name),
         }
 

@@ -38,7 +38,7 @@ async def test_flow_errors(hass: HomeAssistant, server) -> None:
     assert result["errors"] == {"base": "cannot_connect"}
 
 
-async def test_follow_slots(hass: HomeAssistant, server) -> None:
+async def test_follow_slots(hass: HomeAssistant, server, hass_ws_client) -> None:
     result = await _add(hass, server)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     entry = result["result"]
@@ -55,6 +55,7 @@ async def test_follow_slots(hass: HomeAssistant, server) -> None:
     state = hass.states.get(items)
     assert state.attributes["game"] == "A Link to the Past"
     assert state.attributes["checked"] == 11 and state.attributes["total"] == 50
+    assert state.attributes["unread"] == 0  # what was there before following is not news
     first = state.attributes["items"][-1]
     assert first["origin"] == "start" and first["time"] is None and not first["item"].startswith("Item ")
 
@@ -70,6 +71,31 @@ async def test_follow_slots(hass: HomeAssistant, server) -> None:
     assert fired.state != "unknown" and fired.attributes["event_type"] == "progression"
     assert fired.attributes["item"] == "Master Sword"
     assert hass.states.get(_entity(hass, "_slot_Zorim_locations")).state == "12"
+
+    # New items are unread until marked; the whole inventory comes by WebSocket.
+    assert hass.states.get(items).attributes["unread"] == 1 and newest["read"] is False and newest["index"] == 4
+    await server.give(1, {"item": 1004, "location": 5002, "player": 3, "flags": 1})
+    await server.give(1, {"item": 1001, "location": 5003, "player": 3, "flags": 0})
+    await _wait(hass, lambda: hass.states.get(items).attributes["unread"] == 3)
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "archipelago/inventory", "entity_id": items})
+    reply = await ws.receive_json()
+    assert reply["success"] and reply["result"]["slot"] == "Zorim"
+    assert [i["index"] for i in reply["result"]["items"]] == [6, 5, 4, 3, 2, 1, 0]
+    assert [i["read"] for i in reply["result"]["items"]] == [False, False, False, True, True, True, True]
+    await ws.send_json_auto_id({"type": "archipelago/inventory", "entity_id": _entity(hass, "_server")})
+    assert not (await ws.receive_json())["success"]
+    await hass.services.async_call(DOMAIN, "mark_read", {"entity_id": items, "item": "Master Sword"}, blocking=True)
+    assert hass.states.get(items).attributes["unread"] == 1
+    assert [i["read"] for i in hass.states.get(items).attributes["items"][:3]] == [False, True, True]
+    await hass.services.async_call(DOMAIN, "mark_read", {"entity_id": items, "index": [6]}, blocking=True)
+    assert hass.states.get(items).attributes["unread"] == 0
+    await server.give(1, {"item": 1001, "location": 5004, "player": 3, "flags": 0})
+    await _wait(hass, lambda: hass.states.get(items).attributes["unread"] == 1)
+    await hass.services.async_call(DOMAIN, "mark_read", {"entity_id": items}, blocking=True)
+    assert hass.states.get(items).attributes["unread"] == 0
+    await server.give(1, {"item": 1001, "location": 5005, "player": 3, "flags": 0})
+    await _wait(hass, lambda: hass.states.get(items).attributes["unread"] == 1)
 
     goal = _entity(hass, "_slot_Zorim_goal")
     assert hass.states.get(goal).state == "off"
@@ -96,8 +122,9 @@ async def test_follow_slots(hass: HomeAssistant, server) -> None:
     # Reload: settings, slot list and item times come back.
     await hass.services.async_call("switch", "turn_on", {"entity_id": _entity(hass, "_follow_Zorim")}, blocking=True)
     await hass.config_entries.async_reload(entry.entry_id)
-    await _wait(hass, lambda: hass.states.get(items) and hass.states.get(items).state == "5")
-    assert hass.states.get(items).attributes["items"][0]["time"] == newest["time"]
+    await _wait(hass, lambda: hass.states.get(items) and hass.states.get(items).state == "9")
+    assert hass.states.get(items).attributes["items"][4]["time"] == newest["time"]
+    assert hass.states.get(items).attributes["unread"] == 1
     assert hass.states.get(_entity(hass, "_follow_Miyu")).state == "off"
 
     assert await hass.config_entries.async_unload(entry.entry_id)

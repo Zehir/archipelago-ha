@@ -83,5 +83,30 @@
         }
       }
     }
+  },
+  "services": {
+    "mark_read": {
+      "name": "Marquer des objets comme lus",
+      "description": "Marque comme lus des objets reçus par un slot. Sans objet ni index : tous.",
+      "fields": {
+        "entity_id": {
+          "name": "Slot",
+          "description": "Capteur « Objets reçus » du slot."
+        },
+        "item": {
+          "name": "Objet",
+          "description": "Nom de l’objet : tous ses exemplaires sont marqués comme lus."
+        },
+        "index": {
+          "name": "Index",
+          "description": "Position des objets dans la liste reçue (l’index de l’attribut items)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_a_slot": {
+      "message": "{entity_id} n’est pas une entité d’un slot Archipelago suivi."
+    }
   }
 }

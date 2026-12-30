@@ -1,0 +1,18 @@
+mark_read:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: archipelago
+          domain: sensor
+          multiple: true
+    item:
+      required: false
+      example: Master Sword
+      selector:
+        text:
+    index:
+      required: false
+      selector:
+        object:

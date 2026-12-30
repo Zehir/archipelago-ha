@@ -59,7 +59,7 @@ One device per followed slot:
 
 | Entity | Description |
 |---|---|
-| Received items (sensor) | Number of items received. Attributes: `game`, `status`, `checked`, `total`, `goal`, and `items`, the latest 30 items, newest first. |
+| Received items (sensor) | Number of items received. Attributes: `game`, `status`, `checked`, `total`, `goal`, `unread` (items not marked as read) and `items`, the latest 30 items, newest first. |
 | Checked locations (sensor) | Number of locations checked by the slot. Attribute: `total`. |
 | Goal completed (binary sensor) | On once the slot has completed its goal. |
 | Connection (binary sensor) | On while the connection to the slot is up. Attributes: `status`, `error`. |
@@ -75,6 +75,34 @@ Each entry of `items` has:
 | `location` | Where it was found. |
 | `origin` | `other` (another player), `self` (the slot's own world), `start` (starting inventory) or `cheat` (server console). |
 | `time` | When it arrived, see below. |
+| `index` | Position of the item in the list received by the slot (0 is the first one). |
+| `read` | `false` until the item is marked as read. |
+
+## Read and unread items
+
+Items that arrive while a slot is followed are **unread** until you mark them. Those already received when the slot is first followed count as read.
+
+The `archipelago.mark_read` action marks them, for the slot of the given **Received items** sensor:
+
+```yaml
+action: archipelago.mark_read
+data:
+  entity_id: sensor.zorim_received_items
+  item: Master Sword   # optional: every copy of this item
+  # index: [12, 13]    # optional: these items only
+```
+
+Without `item` or `index`, every item of the slot is marked as read.
+
+## Full inventory
+
+The sensor only carries the latest 30 items. A card can ask for all of them with the WebSocket command `archipelago/inventory`:
+
+```js
+const { items } = await hass.callWS({ type: "archipelago/inventory", entity_id: "sensor.zorim_received_items" });
+```
+
+It returns every item received by the slot, newest first, with the same keys as above.
 
 ## Automations
 

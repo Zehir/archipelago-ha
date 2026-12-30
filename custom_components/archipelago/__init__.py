@@ -2,14 +2,82 @@
 
 from __future__ import annotations
 
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import ATTR_ENTITY_ID, Platform
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN
 from .room import ArchipelagoConfigEntry, Room
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.EVENT, Platform.SENSOR, Platform.SWITCH]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+SERVICE_MARK_READ = "mark_read"
+ATTR_ITEM = "item"
+ATTR_INDEX = "index"
+MARK_READ_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+        vol.Optional(ATTR_ITEM): cv.string,
+        vol.Optional(ATTR_INDEX): vol.All(cv.ensure_list, [vol.Coerce(int)]),
+    }
+)
+
+
+@callback
+def _slot(hass: HomeAssistant, entity_id: str) -> tuple[Room, str] | None:
+    """Room and followed slot an entity of this integration belongs to."""
+    if not (entity := er.async_get(hass).async_get(entity_id)) or entity.platform != DOMAIN:
+        return None
+    entry = hass.config_entries.async_get_entry(entity.config_entry_id or "")
+    if not entry or entry.state is not ConfigEntryState.LOADED:
+        return None
+    room: Room = entry.runtime_data
+    return (room, name) if (name := room.slot_of(entity.unique_id)) else None
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/inventory", vol.Required(ATTR_ENTITY_ID): cv.entity_id}
+)
+@callback
+def _ws_inventory(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Every item received by the slot of an entity, newest first."""
+    if not (found := _slot(hass, msg[ATTR_ENTITY_ID])):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Not an entity of a followed slot")
+        return
+    room, name = found
+    connection.send_result(msg["id"], {"slot": name, "items": room.inventory(name)})
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register what does not depend on a room: the action and the inventory command."""
+
+    @callback
+    def mark_read(call: ServiceCall) -> None:
+        for entity_id in call.data[ATTR_ENTITY_ID]:
+            if not (found := _slot(hass, entity_id)):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="not_a_slot",
+                    translation_placeholders={"entity_id": entity_id},
+                )
+            room, name = found
+            room.async_mark_read(name, call.data.get(ATTR_ITEM), call.data.get(ATTR_INDEX))
+
+    hass.services.async_register(DOMAIN, SERVICE_MARK_READ, mark_read, schema=MARK_READ_SCHEMA)
+    websocket_api.async_register_command(hass, _ws_inventory)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ArchipelagoConfigEntry) -> bool:

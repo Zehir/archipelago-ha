@@ -26,5 +26,10 @@
         "default": "mdi:gift-outline"
       }
     }
+  },
+  "services": {
+    "mark_read": {
+      "service": "mdi:email-open-outline"
+    }
   }
 }

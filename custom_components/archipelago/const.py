@@ -10,7 +10,7 @@ CONF_SLOTS = "slots"  # followed slots (entry options)
 DEFAULT_PORT = 38281
 RETRY_DELAY = 60  # seconds before trying to connect again
 MAX_ITEMS = 30  # latest items exposed per slot
-MAX_TIMES = 200  # arrival times kept per slot
+MAX_TIMES = 5000  # arrival times kept per slot
 MAX_EVENTS = 25  # events fired at most when items arrive in bulk
 
 STATE_CONNECTING = "connecting"

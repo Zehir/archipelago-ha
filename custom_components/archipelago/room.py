@@ -41,7 +41,8 @@ class Room:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
         self._names: DataPackages = hass.data.setdefault(DOMAIN, DataPackages())
         self._seed = ""
-        # The server gives no time for items: slot -> {"seen": count, "times": {index: when it arrived}}
+        # The server gives no time for items: slot -> {"seen": count, "times": {index: when it arrived},
+        # "unread": [indexes of the items not marked as read yet]}
         self._memory: dict[str, dict[str, Any]] = {}
         self._uid = ""
         self.signal_room = f"{DOMAIN}_{entry.entry_id}_room"  # slot list or followed slots changed
@@ -130,12 +131,48 @@ class Room:
                 devices.async_remove_device(device.id)
         async_dispatcher_send(self.hass, self.signal_room)
 
+    def inventory(self, name: str, limit: int | None = None) -> list[dict[str, Any]]:
+        """Items of a slot, newest first: all of them, or the latest `limit`."""
+        if not (client := self.clients.get(name)):
+            return []
+        memory = self._memory.get(name, {})
+        times, unread = memory.get("times", {}), set(memory.get("unread", []))
+        last = len(client.items) - 1
+        first = -1 if limit is None else max(-1, last - limit)
+        return [
+            {"index": i, **client.describe(i, times.get(str(i))), "read": i not in unread}
+            for i in range(last, first, -1)
+        ]
+
     def latest(self, name: str) -> list[dict[str, Any]]:
         """Latest items of a slot, newest first."""
-        client = self.clients[name]
-        times = self._memory.get(name, {}).get("times", {})
-        last = len(client.items) - 1
-        return [client.describe(i, times.get(str(i))) for i in range(last, max(-1, last - MAX_ITEMS), -1)]
+        return self.inventory(name, MAX_ITEMS)
+
+    def unread(self, name: str) -> int:
+        """Number of items of a slot not marked as read."""
+        return len(self._memory.get(name, {}).get("unread", []))
+
+    @callback
+    def async_mark_read(self, name: str, item: str | None = None, indexes: list[int] | None = None) -> None:
+        """Mark items of a slot as read: those named `item`, those at `indexes`, or all."""
+        unread: list[int] = self._memory.get(name, {}).get("unread", [])
+        if item is None and indexes is None:
+            keep: list[int] = []
+        else:
+            gone = set(indexes or [])
+            if item is not None and (client := self.clients.get(name)):
+                gone |= {i for i in unread if i < len(client.items) and client.describe(i)["item"] == item}
+            keep = [i for i in unread if i not in gone]
+        if len(keep) == len(unread):
+            return
+        self._memory[name]["unread"] = keep
+        self._store.async_delay_save(self._data, 5)
+        async_dispatcher_send(self.hass, self.signal_slot(name))
+
+    def slot_of(self, unique_id: str) -> str | None:
+        """Followed slot an entity belongs to, from its unique id."""
+        prefix = f"{self.entry.entry_id}_slot_"
+        return next((name for name in self.followed if unique_id.startswith(f"{prefix}{name}_")), None)
 
     def _data(self) -> dict[str, Any]:
         return {"slots": self.slots, "seed": self._seed, "memory": self._memory, "uid": self._uid}
@@ -167,13 +204,15 @@ class Room:
     def _on_items(self, client: SlotClient) -> None:
         """Note when the new items arrived and announce them."""
         memory = self._memory.setdefault(client.name, {"seen": None, "times": {}})
+        memory.setdefault("unread", [])
         count, seen = len(client.items), memory["seen"]
         now = dt_util.utcnow().isoformat(timespec="seconds")
         new: list[int] = []
         if seen is None or count < seen:  # first look at this game: nothing to date
-            memory["times"] = {}
+            memory["times"], memory["unread"] = {}, []
         else:
             new = list(range(seen, count))
+            memory["unread"] += new
             for index in new:
                 memory["times"][str(index)] = now
             for index in sorted(memory["times"], key=int)[:-MAX_TIMES]:
