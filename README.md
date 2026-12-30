@@ -53,7 +53,7 @@ Server device:
 | Entity | Description |
 |---|---|
 | Server (binary sensor) | On while the server answers. Attributes: `status`, `error`. |
-| Follow *slot* (switch) | One per player of the game. Attributes: `slot`, `game`, `online`. |
+| Follow *slot* (switch) | One per player of the game. Attributes: `slot`, `game`, `online`, `last_seen` (last time the game of the player was seen connected: when it joined, then when it left). |
 | Players online (sensor) | Number of players who are playing right now. Attribute: `players`, their names. |
 | Message (event) | Fires for each message of the room, as in the text client. The event type is the kind of message (`chat`, `item`, `hint`, `join`, `part`, `goal`...); attribute `text`. |
 

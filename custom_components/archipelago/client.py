@@ -359,6 +359,8 @@ class SlotClient:
         if tag is None:  # a server too old to count tags: the joins and parts will tell
             return True
         self._counts[tag] = found
+        if len(self._counts) < len(STATUS_COMMANDS):  # with one answer only, a text client would pass for a game
+            return True
         for number, (connected, _) in found.items():
             games = connected - sum(counts.get(number, (0, 0))[1] for counts in self._counts.values())
             self._games[number], self.online[number] = max(0, games), games > 0

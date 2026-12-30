@@ -228,6 +228,8 @@ async def test_online(hass: HomeAssistant, server) -> None:
     assert hass.states.get(miyu).attributes["online"] is True
     assert hass.states.get(zorim2).attributes["online"] is False
     assert hass.states.get(online).state == "off"  # only our own tracker is on the slot
+    assert hass.states.get(miyu).attributes["last_seen"]  # seen now
+    assert hass.states.get(zorim2).attributes["last_seen"] is None  # never seen
 
     await server.join(2)
     await _wait(hass, lambda: hass.states.get(zorim2).attributes["online"] is True)
@@ -239,6 +241,7 @@ async def test_online(hass: HomeAssistant, server) -> None:
     await server.leave(1, tags=("Tracker",))
     await server.leave(2)
     await _wait(hass, lambda: hass.states.get(zorim2).attributes["online"] is False)
+    assert hass.states.get(zorim2).attributes["last_seen"]  # when it left
     assert hass.states.get(online).state == "on"
     await server.leave(1)
     await _wait(hass, lambda: hass.states.get(online).state == "off")

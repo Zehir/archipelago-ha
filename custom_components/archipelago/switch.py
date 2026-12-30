@@ -53,6 +53,7 @@ class FollowSwitch(RoomEntity, SwitchEntity):
             "slot": self._name,
             "game": self._room.slots.get(self._name),
             "online": self._room.online(self._name),
+            "last_seen": self._room.last_seen(self._name),
         }
 
     async def async_turn_on(self, **kwargs: Any) -> None:

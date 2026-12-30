@@ -65,6 +65,8 @@ class Room:
         # "unread": [indexes of the items not marked as read yet]}
         self._memory: dict[str, dict[str, Any]] = {}
         self._uid = ""
+        self._seen: dict[str, str] = {}  # player -> last time their game was seen connected
+        self._was: dict[str, bool] = {}  # player -> online at the last look
         self.signal_room = f"{DOMAIN}_{entry.entry_id}_room"  # slot list or followed slots changed
         self.signal_follow = f"{DOMAIN}_{entry.entry_id}_follow"  # a slot is now followed (argument: its name)
         self.signal_online = f"{DOMAIN}_{entry.entry_id}_online"  # who is online may have changed
@@ -96,6 +98,7 @@ class Room:
         self.slots = data.get("slots", {})
         self._seed = data.get("seed", "")
         self._memory = data.get("memory", {})
+        self._seen = data.get("seen", {})
         self._uid = data.get("uid") or str(uuid.uuid4())
 
     @callback
@@ -115,6 +118,8 @@ class Room:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        now = dt_util.utcnow().isoformat(timespec="seconds")
+        self._seen.update(dict.fromkeys((name for name, online in self._was.items() if online), now))
         await self._store.async_save(self._data())
 
     def _start(self, name: str) -> None:
@@ -169,6 +174,23 @@ class Room:
             raise CannotConnect("not connected")
         await client.async_say(text)
 
+    def last_seen(self, name: str) -> str | None:
+        """Last time the game of this player was seen connected: when it joined, then when it left."""
+        return self._seen.get(name)
+
+    @callback
+    def _watch(self) -> None:
+        """Note the time when a player comes or goes (or when the server goes, with players on it)."""
+        now = dt_util.utcnow().isoformat(timespec="seconds")
+        changed = False
+        for name in self.slots:
+            online = bool(self.online(name))
+            if online != self._was.get(name, False):
+                self._seen[name], changed = now, True
+            self._was[name] = online
+        if changed:
+            self._store.async_delay_save(self._data, 5)
+
     def online(self, name: str) -> bool | None:
         """Whether someone plays this slot right now; None while the server is away."""
         client = self.clients.get(self.access_slot)
@@ -220,12 +242,13 @@ class Room:
         return next((name for name in self.followed if unique_id.startswith(f"{prefix}{name}_")), None)
 
     def _data(self) -> dict[str, Any]:
-        return {"slots": self.slots, "seed": self._seed, "memory": self._memory, "uid": self._uid}
+        return {"slots": self.slots, "seed": self._seed, "memory": self._memory, "uid": self._uid, "seen": self._seen}
 
     @callback
     def _on_change(self, client: SlotClient) -> None:
         async_dispatcher_send(self.hass, self.signal_slot(client.name))
         if client.name == self.access_slot:
+            self._watch()
             async_dispatcher_send(self.hass, self.signal_online)
 
     @callback
@@ -239,7 +262,7 @@ class Room:
         """A slot is connected: it tells which game is running and who plays."""
         new_seed = client.seed != self._seed
         if new_seed:
-            self._seed, self._memory = client.seed, {}
+            self._seed, self._memory, self._seen, self._was = client.seed, {}, {}, {}
             self.log.clear()
         if not new_seed and client.room_slots == self.slots:
             return
