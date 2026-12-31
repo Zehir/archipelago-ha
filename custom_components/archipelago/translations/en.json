@@ -37,8 +37,7 @@
     },
     "abort": {
       "already_configured": "This server is already configured.",
-      "reconfigure_successful": "Settings saved.",
-      "another_room": "To follow another server, add it as a new entry."
+      "reconfigure_successful": "Settings saved."
     }
   },
   "entity": {

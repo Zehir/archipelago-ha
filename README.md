@@ -40,7 +40,7 @@ Under **Settings → Devices & services → Add integration**, choose **Archipel
 
 A slot name is needed because an Archipelago server only lists the players of a game once connected to one of them. This slot is followed from the start; the others then appear as switches.
 
-Use **Reconfigure** on the entry when a new game starts on the same server. Home Assistant must be able to reach the server; it may be off when Home Assistant starts, the integration retries every minute.
+Use **Reconfigure** on the entry when a new game starts on the same server, or when the server moves to another address: the followed slots, their items and what is read are kept as long as it is the same game. Home Assistant must be able to reach the server; it may be off when Home Assistant starts, the integration retries every minute.
 
 ## Choosing the slots to follow
 

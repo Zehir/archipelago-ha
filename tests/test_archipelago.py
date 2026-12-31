@@ -3,6 +3,7 @@
 import asyncio
 from unittest.mock import patch
 
+from aiohttp import web
 import pytest
 import voluptuous as vol
 
@@ -150,6 +151,36 @@ async def test_server_off(hass: HomeAssistant, server) -> None:
     assert hass.states.get(_entity(hass, "_server")).state == "off"
     assert hass.states.get(_entity(hass, "_slot_Zorim_items")).state == "unavailable"
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_new_address(hass: HomeAssistant, server, unused_tcp_port_factory) -> None:
+    """Reconfigure with another address of the same game: entities and what is read are kept."""
+    entry = (await _add(hass, server))["result"]
+    items = _entity(hass, "_slot_Zorim_items")
+    await _wait(hass, lambda: hass.states.get(items).state == "4")
+    await server.give(1, {"item": 1004, "location": 5001, "player": 2, "flags": 1})
+    await _wait(hass, lambda: hass.states.get(items).attributes["unread"] == 1)
+
+    port = unused_tcp_port_factory()
+    runner = web.AppRunner(server.app())
+    await runner.setup()
+    await web.TCPSite(runner, "127.0.0.1", port).start()
+    try:
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "reconfigure", "entry_id": entry.entry_id})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"address": f"127.0.0.1:{port}", "password": "secret", "slot": "Zorim"})
+        assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+        await hass.async_block_till_done()
+        assert entry.data["address"] == entry.unique_id == entry.title == f"127.0.0.1:{port}"
+        assert _entity(hass, "_slot_Zorim_items") == items
+        await _wait(hass, lambda: hass.states.get(items).state == "5")
+        assert hass.states.get(items).attributes["unread"] == 1
+        assert await hass.config_entries.async_unload(entry.entry_id)
+    finally:
+        for ws in list(server.clients):
+            await ws.close()
+        await runner.cleanup()
 
 
 async def test_statistics_forgotten(hass: HomeAssistant, server) -> None:

@@ -105,11 +105,17 @@ class ArchipelagoConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             data, errors = await self._async_check(user_input)
             if not errors:
-                await self.async_set_unique_id(data[CONF_ADDRESS].lower())
-                self._abort_if_unique_id_mismatch(reason="another_room")
+                # The address may change (server moved): what is kept goes by the entry and by the seed of the game.
+                unique_id = data[CONF_ADDRESS].lower()
+                if any(
+                    other.unique_id == unique_id and other.entry_id != entry.entry_id
+                    for other in self._async_current_entries()
+                ):
+                    return self.async_abort(reason="already_configured")
                 followed = entry.options.get(CONF_SLOTS, [])
                 return self.async_update_reload_and_abort(
                     entry,
+                    unique_id=unique_id,
                     title=data[CONF_ADDRESS],
                     data=data,
                     options={**entry.options, CONF_SLOTS: followed or [data[CONF_SLOT]]},
